@@ -3,11 +3,9 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Pro DJ Player - Final UX Fixed</title>
+    <title>Pro DJ Player - FX Shortcuts</title>
     <style>
-        /* =========================================
-           ESTILOS GENERALES
-           ========================================= */
+        /* ================= VARIABLES ================= */
         :root {
             --bg-color: #121212;
             --deck-bg: #1e1e1e;
@@ -20,6 +18,7 @@
             --border-color: #333;
             --highlight-current: rgba(0, 188, 212, 0.2);
             --highlight-next: rgba(255, 193, 7, 0.2);
+            --playing-glow: 0 0 10px var(--accent);
         }
 
         * { box-sizing: border-box; user-select: none; }
@@ -32,17 +31,104 @@
         }
 
         #app-container { display: flex; flex-direction: column; height: 100%; gap: 8px; }
+        
+        /* ================= FX RACK (MINI DECKS) ================= */
+        #fx-panel {
+            flex: 0 0 180px;
+            display: flex; gap: 5px;
+            overflow-x: auto;
+            padding-bottom: 5px;
+            background: #111; border-bottom: 1px solid #333;
+        }
+
+        .mini-deck {
+            flex: 1; min-width: 190px;
+            background: #181818; border: 1px solid #444; border-radius: 6px;
+            display: flex; padding: 5px; gap: 5px;
+            transition: all 0.2s; position: relative;
+        }
+
+        .mini-deck.active-play {
+            border-color: var(--accent);
+            box-shadow: inset 0 0 10px rgba(0, 188, 212, 0.1);
+        }
+        
+        /* Número de Deck identificador */
+        .md-id {
+            position: absolute; top: 2px; right: 5px; font-size: 0.6rem; color: #444; font-weight: bold;
+        }
+
+        .md-main { flex: 1; display: flex; flex-direction: column; gap: 4px; overflow: hidden; }
+        
+        .md-drop-zone {
+            flex: 1; border: 2px dashed #555; border-radius: 4px;
+            display: flex; align-items: center; justify-content: center;
+            font-size: 0.7rem; color: #777; text-align: center; padding: 2px;
+            word-break: break-all; overflow: hidden; background: #0f0f0f;
+            cursor: pointer;
+        }
+        .md-drop-zone.drag-over { background: #222; border-color: var(--accent); color: var(--accent); }
+        .md-drop-zone.has-file { border-style: solid; border-color: #333; color: var(--accent); font-weight: bold; background: #000; }
+        
+        .md-time { 
+            font-family: 'Consolas', monospace; font-size: 0.75rem; 
+            text-align: center; color: #fff; background: #000; border-radius: 3px; padding: 2px; 
+        }
+
+        /* Controles Mini Deck */
+        .md-controls {
+            display: grid; grid-template-columns: 1fr 1fr; gap: 3px;
+        }
+        .md-btn {
+            background: #333; border: 1px solid #444; color: #fff; border-radius: 3px;
+            font-size: 0.65rem; cursor: pointer; padding: 4px 0;
+        }
+        .md-btn:hover { background: #444; }
+        .md-btn-play { grid-column: span 2; background: #2e3b4e; color: var(--accent); font-weight: bold; }
+        .md-btn-remove { grid-column: span 2; border-color: #522; color: #d32f2f; margin-top: 2px; }
+
+        /* Grupo Fade Out */
+        .md-fade-group { display: flex; gap: 2px; }
+        .md-fade-select {
+            width: 35%; background: #222; color: #aaa; border: 1px solid #444; 
+            font-size: 0.6rem; padding: 0; text-align: center; border-radius: 3px;
+        }
+        .md-fade-btn { width: 65%; background: #333; color: #ddd; font-size: 0.6rem; padding: 0; }
+        .md-fade-btn:hover { background: #444; }
+
+        /* Fader del Mini Deck */
+        .md-mixer { 
+            width: 30px; display: flex; flex-direction: column; 
+            align-items: center; justify-content: flex-end; position: relative; 
+        }
+        
+        .md-reset-btn {
+            width: 100%; font-size: 0.6rem; padding: 2px 0; margin-top: auto;
+            background: #333; border: 1px solid #555; color: #aaa; cursor: pointer;
+            z-index: 60;
+        }
+        .md-reset-btn:hover { background: #444; color: #fff; }
+
+        .md-fader-wrap { flex: 1; width: 100%; position: relative; display: flex; justify-content: center; }
+
+        input[type=range].md-fader {
+            -webkit-appearance: none; width: 130px; height: 4px; background: transparent;
+            transform: rotate(-90deg); margin: 0; position: absolute; top: 50%; transform: translateY(-50%) rotate(-90deg); z-index: 50; 
+        }
+        input[type=range].md-fader::-webkit-slider-runnable-track { width: 100%; height: 4px; background: #222; border-radius: 2px; border: 1px solid #444; }
+        input[type=range].md-fader::-webkit-slider-thumb {
+            -webkit-appearance: none; height: 12px; width: 20px; background: #bbb; border-radius: 2px;
+            margin-top: -4px; cursor: pointer; border: 1px solid #000;
+        }
+
+        /* ================= DECK PRINCIPAL ESTILOS ================= */
         #decks-wrapper { display: flex; flex: 1; gap: 10px; min-height: 0; }
 
-        /* =========================================
-           ESTILOS DEL DECK
-           ========================================= */
         .deck {
             flex: 1; background-color: var(--deck-bg); border: 1px solid var(--border-color);
             border-radius: 8px; display: flex; flex-direction: column; padding: 10px; position: relative;
         }
 
-        /* HEADER */
         .deck-header {
             display: flex; justify-content: space-between; align-items: center;
             margin-bottom: 5px; padding-bottom: 5px; border-bottom: 1px solid var(--border-color);
@@ -56,16 +142,13 @@
         .btn-danger-small { background: #d32f2f; border-color: #b71c1c; color: white; }
         .btn-library { background: #673ab7; border-color: #512da8; color: white; }
 
-        /* VISUALIZACIÓN (WAVEFORM & INFO) */
         .track-info-container {
             background: #000; border-radius: 4px; margin-bottom: 5px; position: relative;
-            height: 130px; 
-            border: 1px solid #333; display: flex; flex-direction: column;
+            height: 130px; border: 1px solid #333; display: flex; flex-direction: column;
         }
         .waveform-wrapper { position: relative; flex: 1; width: 100%; overflow: hidden; }
         .waveform-canvas { position: absolute; top: 0; left: 0; width: 100%; height: 100%; z-index: 1; }
         
-        /* Barra Seek */
         .seek-bar-container {
             width: 100%; padding: 0 5px; background: #000; height: 12px;
             display: flex; align-items: center; z-index: 10;
@@ -75,27 +158,18 @@
         input[type=range].seek-bar::-webkit-slider-runnable-track { width: 100%; height: 3px; background: #333; cursor: pointer; }
         input[type=range].seek-bar::-webkit-slider-thumb { -webkit-appearance: none; height: 10px; width: 10px; border-radius: 50%; background: #fff; margin-top: -3.5px; cursor: pointer; }
 
-        /* Info Content */
         .info-content {
             padding: 4px 6px; font-family: 'Consolas', monospace; background: #0a0a0a;
             border-top: 1px solid #333; z-index: 2;
         }
         .info-row { display: flex; justify-content: space-between; font-size: 0.9rem; margin-bottom: 2px; align-items: center; }
-        .song-name { 
-            white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 65%; 
-            font-weight: bold; font-size: 0.95rem; 
-        }
+        .song-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 65%; font-weight: bold; font-size: 0.95rem; }
         .time-display { color: var(--accent); font-weight: bold; font-size: 0.9rem; }
         .label { color: var(--text-dim); margin-right: 5px; font-size: 0.75rem; }
         .val-current { color: #fff; }
         .val-next { color: #ffc107; }
 
-        /* CONTROLES (SECCIÓN MEDIA) */
-        .deck-mid-section {
-            display: flex; gap: 8px; margin-bottom: 5px;
-            height: 85px;
-        }
-
+        .deck-mid-section { display: flex; gap: 8px; margin-bottom: 5px; height: 85px; }
         .transport-group { flex: 3; display: flex; flex-direction: column; gap: 4px; }
         .controls-row-main { display: flex; gap: 4px; height: 50%; }
         .controls-row-sec { display: flex; gap: 4px; height: 50%; }
@@ -110,6 +184,11 @@
         }
         .btn-play { background: var(--accent); border-color: var(--accent); color: #000; }
         .btn-play:hover { background: var(--accent-hover); }
+        .btn-play.is-playing-btn {
+            background: #fff !important; color: var(--accent) !important;
+            box-shadow: 0 0 15px var(--accent); border-color: #fff;
+        }
+
         .btn-stop { background: var(--danger); border-color: var(--danger); }
         .btn-cue { border-color: var(--cue-color); color: var(--cue-color); background: rgba(255,152,0,0.1); }
         .btn-store { border-style: dashed; font-size: 0.7rem; }
@@ -125,15 +204,9 @@
         }
         .drop-zone-side.drag-over { border-color: var(--accent); background: rgba(0, 188, 212, 0.1); color: var(--accent); }
 
-        /* CUERPO INFERIOR (LISTA Y MIXER) */
-        .deck-body { 
-            display: flex; flex: 1; gap: 8px; min-height: 0; overflow: hidden; 
-        }
+        .deck-body { display: flex; gap: 8px; height: 460px; flex-shrink: 0; overflow: hidden; }
 
-        .playlist-container { 
-            flex: 1; overflow-y: auto; background: #181818; 
-            border: 1px solid var(--border-color); border-radius: 4px; 
-        }
+        .playlist-container { flex: 1; overflow-y: auto; background: #181818; border: 1px solid var(--border-color); border-radius: 4px; }
         .playlist-list { list-style: none; padding: 0; margin: 0; }
         .playlist-item {
             padding: 5px 8px; border-bottom: 1px solid #2a2a2a; cursor: pointer; font-size: 0.8rem;
@@ -144,20 +217,19 @@
         .playlist-item.is-playing { background-color: var(--highlight-current); border-left: 3px solid var(--accent); }
         .playlist-item.is-next { background-color: var(--highlight-next); border-left: 3px solid #ffc107; }
 
-        /* Mixer Vertical */
         .mixer-strip {
             width: 90px; background: #151515; border: 1px solid var(--border-color); border-radius: 4px;
             display: flex; flex-direction: column; padding: 5px; align-items: center;
-            justify-content: space-between;
+            justify-content: flex-start; gap: 0;
         }
 
         .fader-wrapper {
-            flex: 1; width: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center;
-            position: relative; max-height: 180px; 
+            width: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center;
+            position: relative; height: 290px; margin-bottom: 5px; flex-shrink: 0;
         }
 
         input[type=range].vertical-fader {
-            -webkit-appearance: none; width: 160px; height: 15px; background: transparent;
+            -webkit-appearance: none; width: 260px; height: 15px; background: transparent;
             transform: rotate(-90deg); margin: 0; position: absolute; z-index: 50; 
         }
         input[type=range].vertical-fader::-webkit-slider-runnable-track { width: 100%; height: 8px; background: #222; border-radius: 4px; border: 1px solid #444; }
@@ -166,69 +238,46 @@
             margin-top: -9px; cursor: pointer; box-shadow: 0 2px 5px rgba(0,0,0,0.6); border-bottom: 2px solid #999;
         }
         .fader-scale {
-            position: absolute; right: 2px; height: 150px; 
+            position: absolute; right: 2px; height: 250px; 
             display: flex; flex-direction: column; justify-content: space-between;
             font-size: 0.6rem; color: #555; pointer-events: none; top: 50%; transform: translateY(-50%);
         }
 
-        .mixer-btn-group { display: flex; flex-direction: column; gap: 3px; width: 100%; margin-top: 5px; }
+        .mixer-btn-group { display: flex; flex-direction: column; gap: 4px; width: 100%; padding-bottom: 5px; }
         .mixer-btn-group select { width: 100%; background: #222; color: #aaa; border: 1px solid #333; font-size: 0.65rem; padding: 2px; }
-        .btn-mixer { font-size: 0.65rem; padding: 3px; width: 100%; background: #333; color: white; border: 1px solid #444; border-radius: 3px; }
+        .btn-mixer { font-size: 0.65rem; padding: 4px; width: 100%; background: #333; color: white; border: 1px solid #444; border-radius: 3px; }
         .btn-mute.active { background: var(--danger); color: white; border-color: red; }
 
-        /* =========================================
-           CROSSFADER AREA
-           ========================================= */
         #mixer-area {
             height: 90px; background: #1a1a1a; border-top: 1px solid var(--border-color);
-            display: flex; flex-direction: row; align-items: center; justify-content: center; gap: 20px; padding: 10px;
+            display: flex; flex-direction: row; align-items: center; justify-content: center; gap: 20px; padding: 10px; margin-top: auto; 
         }
-        
-        .crossfader-container {
-            display: flex; flex-direction: column; align-items: center; width: 300px;
-        }
-        
+        .crossfader-container { display: flex; flex-direction: column; align-items: center; width: 300px; }
         .fader-labels { display: flex; justify-content: space-between; width: 100%; margin-bottom: 2px; font-size: 0.75rem; color: var(--text-dim); }
-        
         input[type=range].crossfader { -webkit-appearance: none; width: 100%; background: transparent; }
-        input[type=range].crossfader::-webkit-slider-thumb { 
-            -webkit-appearance: none; height: 35px; width: 20px; background: var(--accent); 
-            cursor: pointer; margin-top: -14px; border-radius: 3px; border: 1px solid #fff; 
-        }
-        input[type=range].crossfader::-webkit-slider-runnable-track { 
-            width: 100%; height: 8px; cursor: pointer; background: #333; border-radius: 4px; border: 1px solid #555; 
-        }
-
-        .center-controls {
-            margin-top: 5px; display: flex; gap: 5px; align-items: center;
-        }
+        input[type=range].crossfader::-webkit-slider-thumb { -webkit-appearance: none; height: 35px; width: 20px; background: var(--accent); cursor: pointer; margin-top: -14px; border-radius: 3px; border: 1px solid #fff; }
+        input[type=range].crossfader::-webkit-slider-runnable-track { width: 100%; height: 8px; cursor: pointer; background: #333; border-radius: 4px; border: 1px solid #555; }
+        .center-controls { margin-top: 5px; display: flex; gap: 5px; align-items: center; }
         .center-controls select { background: #222; color: var(--accent); border: 1px solid #444; font-size: 0.75rem; padding: 2px; }
-
-        /* Botones Automix Laterales */
         .btn-automix-side {
             width: 80px; height: 50px; background: #333; color: var(--accent); font-weight: bold;
             border: 1px solid #555; border-radius: 6px; cursor: pointer; font-size: 0.8rem;
-            display: flex; flex-direction: column; align-items: center; justify-content: center;
-            transition: all 0.2s;
+            display: flex; flex-direction: column; align-items: center; justify-content: center; transition: all 0.2s;
         }
         .btn-automix-side:hover { background: #444; color: #fff; }
         .btn-automix-side:active { transform: scale(0.95); }
         .btn-automix-side:disabled { opacity: 0.3; cursor: default; transform: none; }
         .btn-automix-side span { font-size: 0.7rem; color: #888; margin-top: 2px; }
 
-        /* HELP & CONTEXT */
-        #help-btn {
-            position: fixed; bottom: 20px; right: 20px; width: 40px; height: 40px;
-            background: var(--accent); color: #000; border-radius: 50%; border: none;
-            font-weight: bold; font-size: 1.2rem; cursor: pointer; box-shadow: 0 4px 10px rgba(0,0,0,0.5); z-index: 2000;
-        }
+        #help-btn { position: fixed; bottom: 20px; right: 20px; width: 40px; height: 40px; background: var(--accent); color: #000; border-radius: 50%; border: none; font-weight: bold; font-size: 1.2rem; cursor: pointer; box-shadow: 0 4px 10px rgba(0,0,0,0.5); z-index: 2000; }
         #help-modal { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.8); z-index: 3000; justify-content: center; align-items: center; }
-        .help-content { background: #1e1e1e; width: 80%; max-width: 700px; max-height: 85vh; border-radius: 8px; padding: 25px; overflow-y: auto; border: 1px solid var(--accent); }
+        .help-content { background: #1e1e1e; width: 85%; max-width: 800px; max-height: 90vh; border-radius: 8px; padding: 25px; overflow-y: auto; border: 1px solid var(--accent); box-shadow: 0 0 25px rgba(0,0,0,0.8); }
         .help-content h2 { color: var(--accent); border-bottom: 1px solid #333; padding-bottom: 10px; margin-top: 0; }
-        .help-content h3 { color: #fff; margin-bottom: 5px; font-size: 1rem; border-left: 3px solid var(--accent); padding-left: 10px; margin-top: 20px;}
-        .help-content p, .help-content li { color: #ccc; font-size: 0.9rem; line-height: 1.5; margin-bottom: 5px; }
-        .key-badge { background: #333; padding: 2px 6px; border-radius: 3px; border: 1px solid #555; font-family: monospace; color: #fff; font-weight: bold; }
-        .close-help { float: right; cursor: pointer; font-size: 1.5rem; color: #fff; }
+        .help-content h3 { color: #fff; margin-bottom: 8px; font-size: 1.1rem; border-left: 4px solid var(--accent); padding-left: 10px; margin-top: 20px; background: rgba(255,255,255,0.05); padding-top: 5px; padding-bottom: 5px;}
+        .help-content h4 { color: var(--accent); margin-bottom: 5px; font-size: 0.95rem; margin-top: 10px; }
+        .help-content p, .help-content li { color: #ccc; font-size: 0.9rem; line-height: 1.6; margin-bottom: 5px; }
+        .key-badge { background: #333; padding: 2px 6px; border-radius: 3px; border: 1px solid #777; font-family: monospace; color: #fff; font-weight: bold; box-shadow: 0 1px 0 #000; }
+        .close-help { float: right; cursor: pointer; font-size: 2rem; color: #fff; margin-top: -10px; }
 
         .hidden-input { display: none; }
         #context-menu { position: absolute; background: #333; border: 1px solid #555; z-index: 1000; display: none; width: 150px; }
@@ -244,8 +293,10 @@
 
 <div id="app-container">
     
+    <div id="fx-panel">
+        </div>
+
     <div id="decks-wrapper">
-        
         <div class="deck" id="deck1">
             <div class="deck-header">
                 <span class="deck-title">DECK 1</span>
@@ -261,26 +312,18 @@
                     <button class="btn-small" onclick="deck1.loadPlaylist()">Load JSON</button>
                 </div>
             </div>
-
             <div class="track-info-container">
                 <div class="waveform-wrapper"><canvas id="waveform-1" class="waveform-canvas"></canvas></div>
                 <div class="seek-bar-container"><input type="range" id="seek-1" class="seek-bar" min="0" value="0" step="0.1"></div>
                 <div class="info-content">
-                    <div class="info-row">
-                        <span><span class="label">NOW:</span> <span class="val-current song-name" id="d1-current">---</span></span>
-                        <span class="time-display" id="d1-time-now">00:00 / 00:00</span>
-                    </div>
-                    <div class="info-row">
-                        <span><span class="label">NEXT:</span> <span class="val-next song-name" id="d1-next">---</span></span>
-                        <span class="time-display" id="d1-time-next">00:00</span>
-                    </div>
+                    <div class="info-row"><span><span class="label">NOW:</span> <span class="val-current song-name" id="d1-current">---</span></span><span class="time-display" id="d1-time-now">00:00 / 00:00</span></div>
+                    <div class="info-row"><span><span class="label">NEXT:</span> <span class="val-next song-name" id="d1-next">---</span></span><span class="time-display" id="d1-time-next">00:00</span></div>
                 </div>
             </div>
-
             <div class="deck-mid-section">
                 <div class="transport-group">
                     <div class="controls-row-main">
-                        <button onclick="deck1.playPause()" class="btn-large btn-play">PLAY</button>
+                        <button id="d1-btn-play" onclick="deck1.playPause()" class="btn-large btn-play">PLAY</button>
                         <button onclick="deck1.stop()" class="btn-large btn-stop">STOP</button>
                         <button onclick="deck1.gotoCue()" class="btn-large btn-cue">CUE</button>
                         <button onclick="deck1.storeCue()" class="btn-large btn-store">MEM</button>
@@ -297,12 +340,8 @@
                 </div>
                 <div class="drop-zone-side" id="drop-1">Arrastra<br>Archivos</div>
             </div>
-
             <div class="deck-body">
-                <div class="playlist-container">
-                    <ul class="playlist-list" id="list-1"></ul>
-                </div>
-                
+                <div class="playlist-container"><ul class="playlist-list" id="list-1"></ul></div>
                 <div class="mixer-strip">
                     <div class="fader-wrapper">
                         <div class="fader-scale"><span>+6</span><span>0</span><span>-5</span><span>-10</span><span>-20</span><span>Min</span></div>
@@ -335,26 +374,18 @@
                     <button class="btn-small" onclick="deck2.loadPlaylist()">Load JSON</button>
                 </div>
             </div>
-
             <div class="track-info-container">
                 <div class="waveform-wrapper"><canvas id="waveform-2" class="waveform-canvas"></canvas></div>
                 <div class="seek-bar-container"><input type="range" id="seek-2" class="seek-bar" min="0" value="0" step="0.1"></div>
                 <div class="info-content">
-                    <div class="info-row">
-                        <span><span class="label">NOW:</span> <span class="val-current song-name" id="d2-current">---</span></span>
-                        <span class="time-display" id="d2-time-now">00:00 / 00:00</span>
-                    </div>
-                    <div class="info-row">
-                        <span><span class="label">NEXT:</span> <span class="val-next song-name" id="d2-next">---</span></span>
-                        <span class="time-display" id="d2-time-next">00:00</span>
-                    </div>
+                    <div class="info-row"><span><span class="label">NOW:</span> <span class="val-current song-name" id="d2-current">---</span></span><span class="time-display" id="d2-time-now">00:00 / 00:00</span></div>
+                    <div class="info-row"><span><span class="label">NEXT:</span> <span class="val-next song-name" id="d2-next">---</span></span><span class="time-display" id="d2-time-next">00:00</span></div>
                 </div>
             </div>
-
             <div class="deck-mid-section">
                 <div class="transport-group">
                     <div class="controls-row-main">
-                        <button onclick="deck2.playPause()" class="btn-large btn-play">PLAY</button>
+                        <button id="d2-btn-play" onclick="deck2.playPause()" class="btn-large btn-play">PLAY</button>
                         <button onclick="deck2.stop()" class="btn-large btn-stop">STOP</button>
                         <button onclick="deck2.gotoCue()" class="btn-large btn-cue">CUE</button>
                         <button onclick="deck2.storeCue()" class="btn-large btn-store">MEM</button>
@@ -371,12 +402,8 @@
                 </div>
                 <div class="drop-zone-side" id="drop-2">Arrastra<br>Archivos</div>
             </div>
-
             <div class="deck-body">
-                <div class="playlist-container">
-                    <ul class="playlist-list" id="list-2"></ul>
-                </div>
-                
+                <div class="playlist-container"><ul class="playlist-list" id="list-2"></ul></div>
                 <div class="mixer-strip">
                     <div class="fader-wrapper">
                         <div class="fader-scale"><span>+6</span><span>0</span><span>-5</span><span>-10</span><span>-20</span><span>Min</span></div>
@@ -396,11 +423,7 @@
     </div>
 
     <div id="mixer-area">
-        <button id="btn-auto-1-2" class="btn-automix-side" onclick="automixToRight()">
-            AUTO<br>1 &rarr; 2
-            <span>(Mezclar)</span>
-        </button>
-
+        <button id="btn-auto-1-2" class="btn-automix-side" onclick="automixToRight()">AUTO<br>1 &rarr; 2<span>(Mezclar)</span></button>
         <div class="crossfader-container">
             <div class="fader-labels"><span>DECK 1</span><span>MIX</span><span>DECK 2</span></div>
             <input type="range" id="crossfader" class="crossfader" min="0" max="100" value="50" step="1">
@@ -409,11 +432,7 @@
                 <select id="automix-time"><option value="1">1s</option><option value="2">2s</option><option value="4" selected>4s</option><option value="6">6s</option><option value="8">8s</option><option value="10">10s</option></select>
             </div>
         </div>
-
-        <button id="btn-auto-2-1" class="btn-automix-side" onclick="automixToLeft()">
-            AUTO<br>2 &larr; 1
-            <span>(Mezclar)</span>
-        </button>
+        <button id="btn-auto-2-1" class="btn-automix-side" onclick="automixToLeft()">AUTO<br>2 &larr; 1<span>(Mezclar)</span></button>
     </div>
 </div>
 
@@ -421,34 +440,19 @@
 <div id="help-modal">
     <div class="help-content">
         <span class="close-help" onclick="toggleHelp()">&times;</span>
-        <h2>Guía y Atajos</h2>
-        <h3>1. Atajos de Automix</h3>
-        <ul>
-            <li><span class="key-badge">1</span> : Automix de Deck 1 hacia Deck 2.</li>
-            <li><span class="key-badge">2</span> : Automix de Deck 2 hacia Deck 1.</li>
-        </ul>
-
-        <h3>2. Atajos de Decks</h3>
-        <div style="display: flex; gap: 20px;">
-            <div style="flex:1">
-                <strong style="color:var(--accent)">DECK 1</strong><br>
-                <ul>
-                    <li>Play: <span class="key-badge">Q</span> | Stop: <span class="key-badge">W</span></li>
-                    <li>Cue: <span class="key-badge">E</span> | Mem: <span class="key-badge">R</span></li>
-                    <li>Prev: <span class="key-badge">A</span> | Next: <span class="key-badge">S</span></li>
-                    <li>Clear: <span class="key-badge">Ctrl+Alt+Shift+1</span></li>
-                </ul>
-            </div>
-            <div style="flex:1">
-                <strong style="color:var(--accent)">DECK 2</strong><br>
-                <ul>
-                    <li>Play: <span class="key-badge">U</span> | Stop: <span class="key-badge">I</span></li>
-                    <li>Cue: <span class="key-badge">O</span> | Mem: <span class="key-badge">P</span></li>
-                    <li>Prev: <span class="key-badge">L</span> | Next: <span class="key-badge">Ñ</span></li>
-                    <li>Clear: <span class="key-badge">Ctrl+Alt+Shift+2</span></li>
-                </ul>
-            </div>
-        </div>
+        <h2>🎛️ Manual de Usuario y Resumen Técnico: Pro DJ Player</h2>
+        <h3>1. Descripción General</h3>
+        <p>Aplicación web de mezcla de audio profesional de doble deck (Deck 1 y Deck 2) más 6 Mini Decks de efectos.</p>
+        <h3>2. Decks Principales</h3>
+        <h4>A. Gestión de Archivos</h4>
+        <ul><li><strong>📂 Link Folder:</strong> Permite carga automatica desde carpeta local.</li><li><strong>Save/Load JSON:</strong> Gestión de listas.</li></ul>
+        <h4>B. Transporte y Mezcla</h4>
+        <ul><li><strong>Play/Pause:</strong> Cambia de color cuando está activo.</li><li><strong>Fader:</strong> +6dB ganancia. Automix disponible.</li></ul>
+        <h3>3. Mini Decks (FX)</h3>
+        <p>6 reproductores simples para efectos. Arrastra un archivo, controla volumen independiente y dispara con Play. <strong>Usa el botón "0dB" abajo del fader para resetear volumen.</strong></p>
+        <p><strong>FADE OUT:</strong> Botón <strong>F.OUT</strong> baja el volumen a 0 en el tiempo seleccionado (3, 6, 9s).</p>
+        <h3>4. Atajos</h3>
+        <p><strong>Deck 1:</strong> Q,W,E,R,A,S. <strong>Deck 2:</strong> U,I,O,P,L,Ñ. <strong>Automix:</strong> 1, 2. <strong>Mini Decks:</strong> Ctrl + 1-6.</p>
     </div>
 </div>
 
@@ -460,8 +464,223 @@
     window.addEventListener('dragover', (e) => { e.preventDefault(); e.dataTransfer.effectAllowed = 'none'; e.dataTransfer.dropEffect = 'none'; }, false);
     window.addEventListener('drop', (e) => { e.preventDefault(); }, false);
 
+    /* =========================================
+       CLASE FX DECK (MINI DECK)
+       ========================================= */
+    class FXDeck {
+        constructor(id, containerEl) {
+            this.id = id;
+            this.file = null;
+            this.cuePoint = 0;
+            this.isPlaying = false;
+            this.fadeInterval = null; // Animation ID for fade
+
+            this.audio = new Audio();
+            this.audio.crossOrigin = "anonymous";
+            this.sourceNode = null;
+            this.gainNode = audioCtx.createGain();
+            this.gainNode.connect(audioCtx.destination);
+            
+            try { this.sourceNode = audioCtx.createMediaElementSource(this.audio); this.sourceNode.connect(this.gainNode); } catch (e) {}
+
+            this.el = document.createElement('div');
+            this.el.className = 'mini-deck';
+            this.el.innerHTML = `
+                <div class="md-id">${id}</div>
+                <div class="md-main">
+                    <div class="md-drop-zone" id="md-drop-${id}">Arrastrar Archivo FX</div>
+                    <div class="md-time" id="md-time-${id}">00:00 / 00:00</div>
+                    <div class="md-controls">
+                        <button class="md-btn md-btn-play" id="md-play-${id}">PLAY</button>
+                        <button class="md-btn" id="md-stop-${id}">STOP</button>
+                        <button class="md-btn" id="md-cue-${id}">CUE</button>
+                        <button class="md-btn" id="md-mem-${id}">MEM</button>
+                        
+                        <div class="md-fade-group">
+                            <select class="md-fade-select" id="md-fade-time-${id}">
+                                <option value="3">3s</option>
+                                <option value="6">6s</option>
+                                <option value="9">9s</option>
+                            </select>
+                            <button class="md-btn md-fade-btn" id="md-btn-fade-${id}">F.OUT</button>
+                        </div>
+
+                        <button class="md-btn md-btn-remove" id="md-rem-${id}">QUITAR</button>
+                    </div>
+                </div>
+                <div class="md-mixer">
+                    <div class="md-fader-wrap">
+                        <input type="range" class="md-fader" min="0" max="1.2" step="0.01" value="1" id="md-vol-${id}">
+                    </div>
+                    <button class="md-reset-btn" id="md-reset-${id}">0dB</button>
+                </div>
+            `;
+            containerEl.appendChild(this.el);
+
+            this.dropZone = this.el.querySelector(`#md-drop-${id}`);
+            this.timeEl = this.el.querySelector(`#md-time-${id}`);
+            this.playBtn = this.el.querySelector(`#md-play-${id}`);
+            this.volFader = this.el.querySelector(`#md-vol-${id}`);
+            this.resetBtn = this.el.querySelector(`#md-reset-${id}`);
+            
+            // Fade Controls
+            this.fadeTimeSel = this.el.querySelector(`#md-fade-time-${id}`);
+            this.fadeBtn = this.el.querySelector(`#md-btn-fade-${id}`);
+
+            this.initEvents();
+            
+            this.audio.addEventListener('timeupdate', () => this.updateTime());
+            this.audio.addEventListener('ended', () => { this.stop(); });
+        }
+
+        initEvents() {
+            // DRAG & DROP FIX
+            this.dropZone.addEventListener('dragover', (e) => { 
+                e.preventDefault(); 
+                e.stopPropagation();
+                e.dataTransfer.dropEffect = 'copy'; // CRITICAL FIX
+                this.dropZone.classList.add('drag-over');
+            });
+            this.dropZone.addEventListener('dragleave', (e) => { 
+                e.preventDefault(); 
+                this.dropZone.classList.remove('drag-over');
+            });
+            this.dropZone.addEventListener('drop', (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                this.dropZone.classList.remove('drag-over');
+                if(e.dataTransfer.files.length > 0) this.loadFile(e.dataTransfer.files[0]);
+            });
+
+            this.playBtn.onclick = () => this.playPause();
+            this.el.querySelector(`#md-stop-${this.id}`).onclick = () => this.stop();
+            this.el.querySelector(`#md-cue-${this.id}`).onclick = () => this.cue();
+            this.el.querySelector(`#md-mem-${this.id}`).onclick = () => this.mem();
+            this.el.querySelector(`#md-rem-${this.id}`).onclick = () => this.removeFile();
+            this.fadeBtn.onclick = () => this.startFadeOut();
+            
+            // FADER & RESET
+            this.volFader.addEventListener('input', () => {
+                this.cancelFade();
+                this.updateVolume();
+            });
+            this.resetBtn.onclick = () => {
+                this.cancelFade();
+                this.volFader.value = 1;
+                this.updateVolume();
+            };
+        }
+
+        updateVolume() {
+            const val = parseFloat(this.volFader.value);
+            const gain = (val <= 1) ? val * val : 1 + ((val - 1) / 0.2);
+            this.gainNode.gain.setTargetAtTime(gain, audioCtx.currentTime, 0.05);
+        }
+
+        cancelFade() {
+            if(this.fadeInterval) {
+                cancelAnimationFrame(this.fadeInterval);
+                this.fadeInterval = null;
+            }
+        }
+
+        startFadeOut() {
+            this.cancelFade();
+            const duration = parseInt(this.fadeTimeSel.value) * 1000;
+            const startVal = parseFloat(this.volFader.value);
+            const startTime = performance.now();
+
+            const animate = (currentTime) => {
+                const elapsed = currentTime - startTime;
+                const progress = Math.min(elapsed / duration, 1);
+                
+                // Linear fade to 0
+                this.volFader.value = startVal * (1 - progress);
+                this.updateVolume();
+
+                if(progress < 1) {
+                    this.fadeInterval = requestAnimationFrame(animate);
+                } else {
+                    this.fadeInterval = null;
+                    this.volFader.value = 0;
+                    this.updateVolume();
+                }
+            };
+            this.fadeInterval = requestAnimationFrame(animate);
+        }
+
+        loadFile(file) {
+            if(!file.type.startsWith('audio/')) return;
+            this.file = file;
+            this.audio.src = URL.createObjectURL(file);
+            this.dropZone.textContent = file.name;
+            this.dropZone.classList.add('has-file');
+            this.cuePoint = 0;
+            if(audioCtx.state === 'suspended') audioCtx.resume();
+        }
+
+        removeFile() {
+            this.stop();
+            this.file = null;
+            this.audio.src = "";
+            this.dropZone.textContent = "Arrastrar Archivo FX";
+            this.dropZone.classList.remove('has-file');
+            this.timeEl.textContent = "00:00 / 00:00";
+        }
+
+        playPause() {
+            if(!this.file) return;
+            if(this.audio.paused) {
+                this.audio.play();
+                this.isPlaying = true;
+                this.el.classList.add('active-play');
+                this.playBtn.textContent = "PAUSE";
+            } else {
+                this.audio.pause();
+                this.isPlaying = false;
+                this.el.classList.remove('active-play');
+                this.playBtn.textContent = "PLAY";
+            }
+        }
+
+        stop() {
+            this.audio.pause();
+            this.audio.currentTime = 0;
+            this.isPlaying = false;
+            this.el.classList.remove('active-play');
+            this.playBtn.textContent = "PLAY";
+            this.updateTime();
+        }
+
+        cue() {
+            if(!this.file) return;
+            this.audio.pause();
+            this.isPlaying = false;
+            this.el.classList.remove('active-play');
+            this.playBtn.textContent = "PLAY";
+            this.audio.currentTime = this.cuePoint;
+        }
+
+        mem() { if(this.file) this.cuePoint = this.audio.currentTime; }
+
+        updateTime() {
+            const cur = this.audio.currentTime;
+            const dur = this.audio.duration || 0;
+            const rem = dur - cur;
+            const fmt = (s) => {
+                const m = Math.floor(s / 60);
+                const sc = Math.floor(s % 60);
+                return `${m}:${sc < 10 ? '0'+sc : sc}`;
+            };
+            this.timeEl.textContent = `${fmt(cur)} / -${fmt(rem)}`;
+        }
+    }
+
+    /* =========================================
+       CLASE DJ DECK (PRINCIPAL)
+       ========================================= */
     class DJDeck {
-        constructor(id, dropZoneId, listId, fileInputId, jsonInputId, folderInputId, infoCurrentId, infoNextId, canvasId, timeNowId, timeNextId, seekBarId, volId, timeOutId, timeInId, muteId) {
+        constructor(id, dropZoneId, listId, fileInputId, jsonInputId, folderInputId, infoCurrentId, infoNextId, canvasId, timeNowId, timeNextId, seekBarId, volId, timeOutId, timeInId, muteId, playBtnId) {
             this.id = id;
             this.playlist = [];
             this.localLibrary = {}; 
@@ -480,7 +699,7 @@
             this.gainNode = audioCtx.createGain();
             this.gainNode.connect(audioCtx.destination);
             
-            try { this.sourceNode = audioCtx.createMediaElementSource(this.audio); this.sourceNode.connect(this.gainNode); } catch (e) { console.warn("AudioCtx:", e); }
+            try { this.sourceNode = audioCtx.createMediaElementSource(this.audio); this.sourceNode.connect(this.gainNode); } catch (e) {}
 
             this.dropZone = document.getElementById(dropZoneId);
             this.listEl = document.getElementById(listId);
@@ -500,6 +719,7 @@
             this.timeOutSel = document.getElementById(timeOutId);
             this.timeInSel = document.getElementById(timeInId);
             this.muteBtn = document.getElementById(muteId);
+            this.playBtnDOM = document.getElementById(playBtnId); 
             
             this.isMuted = false;
             this.animationFrameId = null; 
@@ -623,7 +843,6 @@
                             }
                         });
                         this.renderPlaylist();
-                        // Actualizar display al cargar JSON si está vacio
                         if(this.playlist.length > 0 && this.currentIndex === -1) {
                             this.setNextTrackLogic(true);
                         }
@@ -638,7 +857,7 @@
             if (this.currentIndex === -1) return;
             this.audio.pause(); this.isPlaying = false;
             this.audio.currentTime = this.cuePoint; this.seekBar.value = this.cuePoint;
-            this.updateTimeDisplay(); this.renderPlaylist();
+            this.updateTimeDisplay(); this.renderPlaylist(); this.updatePlayBtnState();
         }
 
         formatTime(seconds) {
@@ -706,7 +925,6 @@
                 }
             }
             this.renderPlaylist();
-            // Corrección: Actualizar Info Display si es la primera carga
             if (this.currentIndex === -1 && this.playlist.length > 0) {
                  const firstOnline = this.playlist.findIndex(t => !t.isOffline);
                  if(firstOnline !== -1) {
@@ -756,6 +974,7 @@
             this.calculateNextTrack();
             this.updateInfoDisplay();
             this.renderPlaylist();
+            this.updatePlayBtnState();
         }
 
         playPause() {
@@ -766,8 +985,19 @@
             } else { this.audio.pause(); this.isPlaying = false; }
             this.isPlaying = !this.audio.paused; 
             this.renderPlaylist(); 
+            this.updatePlayBtnState();
         }
-        stop() { this.audio.pause(); this.audio.currentTime = 0; this.isPlaying = false; this.renderPlaylist(); this.updateTimeDisplay(); }
+        stop() { 
+            this.audio.pause(); this.audio.currentTime = 0; this.isPlaying = false; 
+            this.renderPlaylist(); this.updateTimeDisplay(); 
+            this.updatePlayBtnState();
+        }
+        
+        updatePlayBtnState() {
+            if(this.isPlaying) this.playBtnDOM.classList.add('is-playing-btn');
+            else this.playBtnDOM.classList.remove('is-playing-btn');
+        }
+
         prev() { let prev = this.currentIndex - 1; if (prev < 0) prev = this.playlist.length - 1; this.playIndex(prev); }
         next() { if (this.nextIndex !== -1) this.playIndex(this.nextIndex); else { this.calculateNextTrack(); if (this.nextIndex !== -1) this.playIndex(this.nextIndex); }}
 
@@ -776,7 +1006,7 @@
                 case 'play1': this.stop(); break;
                 case 'loop1': this.audio.currentTime = 0; this.audio.play(); break;
                 case 'playAll': case 'loopAll':
-                    if (this.nextIndex !== -1) { this.playIndex(this.nextIndex); this.audio.play(); this.isPlaying = true; }
+                    if (this.nextIndex !== -1) { this.playIndex(this.nextIndex); this.audio.play(); this.isPlaying = true; this.updatePlayBtnState(); }
                     else { this.stop(); }
                     break;
             }
@@ -834,8 +1064,16 @@
         }
     }
 
-    const deck1 = new DJDeck(1, 'drop-1', 'list-1', 'file-input-1', 'json-input-1', 'folder-input-1', 'd1-current', 'd1-next', 'waveform-1', 'd1-time-now', 'd1-time-next', 'seek-1', 'vol-1', 'time-out-1', 'time-in-1', 'mute-1');
-    const deck2 = new DJDeck(2, 'drop-2', 'list-2', 'file-input-2', 'json-input-2', 'folder-input-2', 'd2-current', 'd2-next', 'waveform-2', 'd2-time-now', 'd2-time-next', 'seek-2', 'vol-2', 'time-out-2', 'time-in-2', 'mute-2');
+    /* INICIALIZACIÓN FX DECK */
+    const fxPanel = document.getElementById('fx-panel');
+    const fxDecks = [];
+    for(let i=1; i<=6; i++) {
+        fxDecks.push(new FXDeck(i, fxPanel));
+    }
+
+    /* INICIALIZACIÓN MAIN DECKS (Added playBtnId) */
+    const deck1 = new DJDeck(1, 'drop-1', 'list-1', 'file-input-1', 'json-input-1', 'folder-input-1', 'd1-current', 'd1-next', 'waveform-1', 'd1-time-now', 'd1-time-next', 'seek-1', 'vol-1', 'time-out-1', 'time-in-1', 'mute-1', 'd1-btn-play');
+    const deck2 = new DJDeck(2, 'drop-2', 'list-2', 'file-input-2', 'json-input-2', 'folder-input-2', 'd2-current', 'd2-next', 'waveform-2', 'd2-time-now', 'd2-time-next', 'seek-2', 'vol-2', 'time-out-2', 'time-in-2', 'mute-2', 'd2-btn-play');
 
     /* CROSSFADER LOGIC */
     const crossfader = document.getElementById('crossfader');
@@ -879,23 +1117,29 @@
     document.addEventListener('keydown', (e) => {
         if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
         
-        // FIX: Usamos e.code para números con modificadores (Shift cambia '1' a '!')
         if (e.ctrlKey && e.altKey && e.shiftKey && e.code === 'Digit1') { e.preventDefault(); deck1.clearPlaylist(); return; }
         if (e.ctrlKey && e.altKey && e.shiftKey && e.code === 'Digit2') { e.preventDefault(); deck2.clearPlaylist(); return; }
 
         const key = e.key.toUpperCase();
 
-        // Automix Shortcuts (1, 2)
+        // SHORTCUTS MINI DECKS (Ctrl + 1-6)
+        if (e.ctrlKey && !e.altKey && !e.shiftKey) {
+            if (e.key >= '1' && e.key <= '6') {
+                e.preventDefault();
+                const idx = parseInt(e.key) - 1;
+                if(fxDecks[idx]) fxDecks[idx].playPause();
+                return;
+            }
+        }
+
         if (!e.ctrlKey && !e.altKey && !e.shiftKey) {
             if (key === '1') { e.preventDefault(); automixToRight(); return; }
             if (key === '2') { e.preventDefault(); automixToLeft(); return; }
         }
         
-        // DECK 1
         if (!e.ctrlKey && !e.altKey && !e.shiftKey) {
             switch(key) { case 'Q': deck1.playPause(); break; case 'W': deck1.stop(); break; case 'E': deck1.gotoCue(); break; case 'R': deck1.storeCue(); break; case 'A': deck1.prev(); break; case 'S': deck1.next(); break; }
         }
-        // DECK 2
         if (!e.ctrlKey && !e.altKey && !e.shiftKey) {
             switch(key) { case 'U': deck2.playPause(); break; case 'I': deck2.stop(); break; case 'O': deck2.gotoCue(); break; case 'P': deck2.storeCue(); break; case 'L': deck2.prev(); break; case 'Ñ': deck2.next(); break; }
         }
